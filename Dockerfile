@@ -21,9 +21,9 @@ COPY . .
 RUN npm run tsc
 
 EXPOSE 8081
-ENV HTTP_PORT 8081
-ENV HTTPS_PORT false
-ENV NODE_ENV production
+ENV HTTP_PORT=8081
+ENV HTTPS_PORT=
+ENV NODE_ENV=production
 
 CMD ["npm", "run", "start:prod"]
 

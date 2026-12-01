@@ -15,6 +15,7 @@ import makeWASocket, {
   UserFacingSocketConfig,
   WAMessage,
   downloadContentFromMessage,
+  fetchLatestWaWebVersion,
   proto,
   useMultiFileAuthState,
 } from "@whiskeysockets/baileys";
@@ -254,6 +255,14 @@ export class WhatsAppInstance {
     );
     this.loadWebhookConfig(); // Reload after auth state just in case
 
+    const { version, isLatest, error } = await fetchLatestWaWebVersion();
+    if (!isLatest) {
+      console.warn(
+        `[BAILEYS] Não foi possível obter a versão mais recente do WhatsApp Web; usando fallback ${version.join(".")}.`,
+        error instanceof Error ? error.message : error
+      );
+    }
+
     this.socketConfig = {
       printQRInTerminal: false,
       markOnlineOnConnect: false,
@@ -265,9 +274,7 @@ export class WhatsAppInstance {
         level: "silent",
       }),
       getMessage: this.msgHandler.messageRetryHandler,
-      // Versão fixa do WhatsApp Web - necessário após atualização de 29/07/2026
-      // Não usar fetchLatestBaileysVersion() pois pode retornar versão incompatível
-      version: [2, 3000, 1044006379],
+      version,
     };
 
     this.instance.socket = makeWASocket(this.socketConfig);
@@ -536,6 +543,11 @@ export class WhatsAppInstance {
         }
 
         if (connection) {
+          this.instance.connectionState = connection;
+          if (connection === "open") {
+            this.instance.qrCode = undefined;
+            this.instance.qrcodeCount = 0;
+          }
           this.sendWebhookMessage({
             instance_key: this.key,
             connection_state: connection,
@@ -543,11 +555,17 @@ export class WhatsAppInstance {
             closeReason: (lastDisconnect?.error as Boom)?.output.statusCode,
           });
           if (env.PUSHER_APP_ID !== "") {
+            const userData =
+              connection == "open" ? this.instance.socket?.user : undefined;
             this.pusherInstance.trigger(this.key, "connection_update", {
               connectionState: connection,
-              userData:
-                connection == "open" ? this.instance.socket?.user : undefined,
+              userData,
             });
+            if (connection === "open" && userData?.id) {
+              this.pusherInstance.trigger(this.key, "qrcode_scanned", {
+                number: userData.id.split(":")[0],
+              });
+            }
           }
         }
 

@@ -50,6 +50,13 @@
         }
       }
 
+      function showScanned(number) {
+        if (pollingInterval) clearInterval(pollingInterval);
+        document.getElementById("qrcode_box").classList.add("hidden");
+        document.getElementById("loading").classList.add("hidden");
+        document.getElementById("scanned").textContent = "Successfully signed in as " + number;
+      }
+
       function checkQrCode() {
         fetch('/rest/instance/qrcode_base64/' + instanceKey)
           .then(response => response.json())
@@ -58,7 +65,16 @@
               updateQrCode(data.qrcode);
             }
           })
-          .catch(err => console.log('Polling error:', err));
+          .catch(err => console.log('QR polling error:', err));
+
+        fetch('/rest/instance/' + instanceKey)
+          .then(response => response.json())
+          .then(data => {
+            if (data.instance && data.instance.connectionState === 'open' && data.instance.user) {
+              showScanned((data.instance.user.id || '').split(':')[0]);
+            }
+          })
+          .catch(err => console.log('Status polling error:', err));
       }
 
       window.onload = function() {
@@ -83,8 +99,13 @@
           });
           channel.bind("qrcode_scanned", function (data) {
             console.log(data);
-            if (pollingInterval) clearInterval(pollingInterval);
-            document.getElementById("scanned").textContent = "Successfully signed in as " + data.number;
+            showScanned(data.number);
+          });
+          channel.bind("connection_update", function (data) {
+            console.log(data);
+            if (data.connectionState === "open" && data.userData && data.userData.id) {
+              showScanned(data.userData.id.split(':')[0]);
+            }
           });
         } else {
           // Fallback: polling every 3 seconds if Pusher is not configured
